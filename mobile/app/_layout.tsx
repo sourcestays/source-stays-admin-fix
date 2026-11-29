@@ -44,8 +44,12 @@ function AppNavigator() {
 
   useEffect(() => {
     let active = true;
-    SecureStore.getItemAsync(ONBOARDING_KEY)
-      .then(value => {
+    // Keep the branded launch screen visible long enough to be recognised.
+    Promise.all([
+      SecureStore.getItemAsync(ONBOARDING_KEY).catch(() => null),
+      new Promise(resolve => setTimeout(resolve, 3000)),
+    ])
+      .then(([value]) => {
         if (!active) return;
         setShowOnboarding(value !== "complete");
         setReady(true);
@@ -70,7 +74,12 @@ function AppNavigator() {
     return (
       <SafeAreaView style={styles.splash}>
         <StatusBar style="light" backgroundColor="#123D2B" />
-        <Image source={require("../assets/source-stays-logo.png")} style={styles.splashLogo} resizeMode="contain" accessibilityLabel="Source Stays" />
+        <View style={styles.splashBrand}>
+          <Image source={require("../assets/source-stays-logo.png")} style={styles.splashLogo} resizeMode="contain" accessibilityLabel="Source Stays" />
+          <Text style={styles.splashBrandName}>SOURCE <Text style={styles.splashGold}>STAYS</Text></Text>
+          <Text style={styles.splashTagline}>STAY  •  DISCOVER  •  OWN</Text>
+          <Text style={styles.splashWelcome}>Your next exceptional stay begins here.</Text>
+        </View>
       </SafeAreaView>
     );
   }
@@ -120,7 +129,12 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   splash: { flex: 1, backgroundColor: "#123D2B", alignItems: "center", justifyContent: "center" },
-  splashLogo: { width: 190, height: 190 },
+  splashBrand: { alignItems: "center", paddingHorizontal: 28 },
+  splashLogo: { width: 190, height: 190, marginBottom: 14 },
+  splashBrandName: { color: "#FFFFFF", fontSize: 23, fontWeight: "900", letterSpacing: 3 },
+  splashGold: { color: "#D6B66E" },
+  splashTagline: { color: "#D6B66E", fontSize: 10, fontWeight: "800", letterSpacing: 2.2, marginTop: 12 },
+  splashWelcome: { color: "#E0E8E1", fontSize: 13, textAlign: "center", marginTop: 18 },
   onboardingSafe: { flex: 1, backgroundColor: "#123D2B" },
   onboarding: { flex: 1, paddingHorizontal: 30, paddingTop: 22, paddingBottom: 24, justifyContent: "space-between" },
   brandMark: { alignItems: "center", justifyContent: "center", paddingTop: 18 },
