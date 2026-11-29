@@ -97,8 +97,8 @@ export default function PropertyScreen() {
       const { data: profile } = await supabase.from("customer_profiles")
         .select("full_name,phone").eq("id", data.user.id).maybeSingle();
       if (!active) return;
-      const savedName = String(profile?.full_name || data.user.user_metadata?.full_name || "");
-      const savedPhone = String(profile?.phone || data.user.user_metadata?.phone || "");
+      const savedName = String(data.user.user_metadata?.full_name || profile?.full_name || "");
+      const savedPhone = String(data.user.user_metadata?.phone || profile?.phone || "");
       setCustomerName(current => current || savedName);
       setCustomerPhone(current => current || savedPhone);
       setBookingName(current => current || savedName);
