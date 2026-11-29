@@ -119,6 +119,11 @@ export default function AccountScreen() {
   const [redemptionNote, setRedemptionNote] = useState("");
   const [redemptionBusy, setRedemptionBusy] = useState(false);
   const [redemptionMessage, setRedemptionMessage] = useState("");
+  const [profileEditing, setProfileEditing] = useState(false);
+  const [profileName, setProfileName] = useState("");
+  const [profilePhone, setProfilePhone] = useState("");
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
 
   useEffect(() => {
     if (!supabase) { setChecking(false); return; }
@@ -316,13 +321,57 @@ export default function AccountScreen() {
           </View>
         </View>
         <View style={[s.profileCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[s.sectionTitle, { color: colors.text }]}>My Profile</Text>
-          <Text style={s.profileLabel}>FULL NAME</Text>
-          <Text style={s.profileValue}>{user.user_metadata?.full_name || "Not provided"}</Text>
-          <Text style={s.profileLabel}>EMAIL ADDRESS</Text>
-          <Text style={s.profileValue}>{user.email || "Not available"}</Text>
-          <Text style={s.profileLabel}>PHONE NUMBER</Text>
-          <Text style={s.profileValue}>{user.user_metadata?.phone || "Not provided"}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={[s.sectionTitle, { color: colors.text }]}>My Profile</Text>
+            <Pressable onPress={() => {
+              setProfileMessage("");
+              setProfileName(String(user.user_metadata?.full_name || ""));
+              setProfilePhone(String(user.user_metadata?.phone || ""));
+              setProfileEditing(value => !value);
+            }}>
+              <Text style={s.refresh}>{profileEditing ? "Cancel" : "Edit profile"}</Text>
+            </Pressable>
+          </View>
+          {profileEditing ? <>
+            <Text style={s.profileLabel}>FULL NAME</Text>
+            <TextInput value={profileName} onChangeText={setProfileName} autoComplete="name" style={[s.input, { marginTop: 5 }]} placeholder="Your full name" />
+            <Text style={s.profileLabel}>EMAIL ADDRESS</Text>
+            <Text style={s.profileValue}>{user.email || "Not available"}</Text>
+            <Text style={s.profileLabel}>PHONE NUMBER</Text>
+            <TextInput value={profilePhone} onChangeText={setProfilePhone} keyboardType="phone-pad" autoComplete="tel" style={[s.input, { marginTop: 5 }]} placeholder="+234..." />
+            <Pressable disabled={profileBusy} onPress={async () => {
+              setProfileMessage("");
+              if (profileName.trim().length < 2 || profilePhone.trim().length < 7) {
+                setProfileMessage("Enter your full name and a valid mobile number.");
+                return;
+              }
+              if (!supabase) return;
+              setProfileBusy(true);
+              try {
+                const { data, error } = await supabase.auth.updateUser({
+                  data: { ...user.user_metadata, full_name: profileName.trim(), phone: profilePhone.trim() }
+                });
+                if (error) throw error;
+                if (data.user) setUser(data.user);
+                setProfileEditing(false);
+                setProfileMessage("Your profile has been updated.");
+              } catch (error) {
+                setProfileMessage(error instanceof Error ? error.message : "Unable to update your profile. Please try again.");
+              } finally {
+                setProfileBusy(false);
+              }
+            }} style={[s.button, profileBusy && { opacity: .65 }]}>
+              {profileBusy ? <ActivityIndicator color={colors.primaryText} /> : <Text style={s.buttonText}>Save profile</Text>}
+            </Pressable>
+          </> : <>
+            <Text style={s.profileLabel}>FULL NAME</Text>
+            <Text style={s.profileValue}>{user.user_metadata?.full_name || "Not provided"}</Text>
+            <Text style={s.profileLabel}>EMAIL ADDRESS</Text>
+            <Text style={s.profileValue}>{user.email || "Not available"}</Text>
+            <Text style={s.profileLabel}>PHONE NUMBER</Text>
+            <Text style={s.profileValue}>{user.user_metadata?.phone || "Not provided"}</Text>
+          </>}
+          {!!profileMessage && <Text style={[s.message, profileMessage.startsWith("Your profile") && s.success]}>{profileMessage}</Text>}
         </View>
         <View style={s.sectionHead}><Text style={s.sectionTitle}>My bookings</Text><Pressable onPress={() => loadDashboard(user.id)}><Text style={s.refresh}>Refresh</Text></Pressable></View>
         {dashboardLoading ? <ActivityIndicator color={colors.gold} style={{ marginVertical: 24 }} /> : <>
