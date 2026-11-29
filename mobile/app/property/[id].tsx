@@ -97,8 +97,12 @@ export default function PropertyScreen() {
       const { data: profile } = await supabase.from("customer_profiles")
         .select("full_name,phone").eq("id", data.user.id).maybeSingle();
       if (!active) return;
-      setCustomerName(current => current || String(profile?.full_name || data.user.user_metadata?.full_name || ""));
-      setCustomerPhone(current => current || String(profile?.phone || data.user.user_metadata?.phone || ""));
+      const savedName = String(profile?.full_name || data.user.user_metadata?.full_name || "");
+      const savedPhone = String(profile?.phone || data.user.user_metadata?.phone || "");
+      setCustomerName(current => current || savedName);
+      setCustomerPhone(current => current || savedPhone);
+      setBookingName(current => current || savedName);
+      setBookingPhone(current => current || savedPhone);
       const { data: latestHotelRequest } = await supabase.from("hotel_availability_requests")
         .select("request_ref,status,payment_status,availability_expires_at")
         .eq("property_id", Number(id)).eq("customer_user_id", data.user.id)
@@ -415,9 +419,17 @@ export default function PropertyScreen() {
     const end = Date.parse(bookingCheckOut + "T00:00:00Z");
     const nights = Math.round((end - start) / 86400000);
     if (!Number.isFinite(start) || !Number.isFinite(end) || nights < 1) return setBookingMessage("Check-out must be at least one day after check-in.");
+    const today = new Date();
+    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    if (bookingCheckIn < todayIso) return setBookingMessage("Check-in date cannot be in the past.");
     const guests = Number(bookingGuests);
-    if (!Number.isInteger(guests) || guests < 1 || guests > 50) return setBookingMessage("Enter a valid number of guests.");
-    if (bookingName.trim().length < 2 || bookingPhone.trim().length < 7) return setBookingMessage("Please enter your full name and phone number.");
+    const maximumGuests = Number(item.guests || 0);
+    if (!Number.isInteger(guests) || guests < 1 || guests > 50 || (maximumGuests > 0 && guests > maximumGuests)) {
+      return setBookingMessage(maximumGuests > 0 ? `This property accommodates up to ${maximumGuests} guests.` : "Enter a valid number of guests.");
+    }
+    if (bookingName.trim().length < 2 || bookingName.trim().length > 100 || bookingPhone.trim().length < 7 || bookingPhone.trim().length > 30) {
+      return setBookingMessage("Please enter your full name and a valid phone number.");
+    }
     if (!refundPolicyAccepted) return setBookingMessage("Please accept the booking payment policy before submitting.");
     setBookingBusy(true);
     try {
