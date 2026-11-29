@@ -78,6 +78,7 @@ export default function PropertyScreen() {
   const [bookingBusy, setBookingBusy] = useState(false);
   const [bookingMessage, setBookingMessage] = useState("");
   const [bookingSuccess, setBookingSuccess] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(true);
   const [inspectionName, setInspectionName] = useState("");
   const [inspectionEmail, setInspectionEmail] = useState("");
   const [inspectionPhone, setInspectionPhone] = useState("");
@@ -91,28 +92,46 @@ export default function PropertyScreen() {
   useEffect(() => {
     let active = true;
     async function loadProfile() {
-      if (!supabase) return;
-      const { data } = await supabase.auth.getUser();
-      if (!data.user || !active) return;
-      const { data: profile } = await supabase.from("customer_profiles")
-        .select("full_name,phone").eq("id", data.user.id).maybeSingle();
-      if (!active) return;
-      const savedName = String(data.user.user_metadata?.full_name || profile?.full_name || "");
-      const savedPhone = String(data.user.user_metadata?.phone || profile?.phone || "");
-      setCustomerName(current => current || savedName);
-      setCustomerPhone(current => current || savedPhone);
-      setBookingName(current => current || savedName);
-      setBookingPhone(current => current || savedPhone);
-      const { data: latestHotelRequest } = await supabase.from("hotel_availability_requests")
-        .select("request_ref,status,payment_status,availability_expires_at")
-        .eq("property_id", Number(id)).eq("customer_user_id", data.user.id)
-        .order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (!active) return;
-      if (latestHotelRequest) {
-        setHotelRequestRef(String(latestHotelRequest.request_ref || ""));
-        setHotelRequestStatus(String(latestHotelRequest.status || ""));
-        setHotelPaymentStatus(String(latestHotelRequest.payment_status || "not_started"));
-        setHotelAvailabilityExpiry(String(latestHotelRequest.availability_expires_at || ""));
+      try {
+        if (!supabase) return;
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        const user = authData.user;
+        if (!user || !active) return;
+        // Auth metadata is the account profile source shown on My Profile.
+        // Read it first; the customer_profiles row is a fallback for older accounts.
+        let savedName = String(user.user_metadata?.full_name || "").trim();
+        let savedPhone = String(user.user_metadata?.phone || "").trim();
+        let savedEmail = String(user.email || "").trim();
+        const { data: profile, error: profileError } = await supabase.from("customer_profiles")
+          .select("full_name,phone").eq("id", user.id).maybeSingle();
+        if (!active) return;
+        if (profileError) console.warn("Customer profile fallback could not be loaded:", profileError.message);
+        savedName = savedName || String(profile?.full_name || "").trim();
+        savedPhone = savedPhone || String(profile?.phone || "").trim();
+        // Populate all booking forms from one resolved account profile.
+        setCustomerName(savedName);
+        setCustomerPhone(savedPhone);
+        setBookingName(savedName);
+        setBookingPhone(savedPhone);
+        setVillaName(savedName);
+        setVillaPhone(savedPhone);
+        setVillaEmail(savedEmail);
+        const { data: latestHotelRequest } = await supabase.from("hotel_availability_requests")
+          .select("request_ref,status,payment_status,availability_expires_at")
+          .eq("property_id", Number(id)).eq("customer_user_id", user.id)
+          .order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (!active) return;
+        if (latestHotelRequest) {
+          setHotelRequestRef(String(latestHotelRequest.request_ref || ""));
+          setHotelRequestStatus(String(latestHotelRequest.status || ""));
+          setHotelPaymentStatus(String(latestHotelRequest.payment_status || "not_started"));
+          setHotelAvailabilityExpiry(String(latestHotelRequest.availability_expires_at || ""));
+        }
+      } catch (profileLoadError) {
+        console.warn("Customer details could not be prefilled:", profileLoadError);
+      } finally {
+        if (active) setProfileLoading(false);
       }
     }
     loadProfile();
@@ -636,6 +655,7 @@ export default function PropertyScreen() {
               </>}
               <Text style={styles.section}>Book this shortlet</Text>
               <Text style={styles.formHint}>Choose your dates and guest count. We will check availability before saving your booking request. Payment is not taken at this stage.</Text>
+              {profileLoading ? <Text style={styles.notice}>Retrieving your saved Source Stays profile…</Text> : <Text style={styles.notice}>{bookingName && bookingPhone ? "Your account details have been filled in. You can edit them if needed." : "Some account details are missing. Please complete your name and phone number before continuing."}</Text>}
               <Text style={styles.label}>Check-in date (YYYY-MM-DD)</Text>
               <TextInput value={bookingCheckIn} onChangeText={setBookingCheckIn} placeholder="2026-12-20" style={styles.input} autoCapitalize="none" />
               <Text style={styles.label}>Check-out date (YYYY-MM-DD)</Text>
@@ -665,7 +685,7 @@ export default function PropertyScreen() {
                 <View style={[styles.policyCheck, refundPolicyAccepted && styles.policyCheckOn]}><Text style={styles.policyCheckText}>{refundPolicyAccepted ? "✓" : ""}</Text></View>
                 <Text style={styles.policyText}>I have read and agree to the Source Stays booking payment policy. Payments are non-refundable once a booking is confirmed and payment has been received.</Text>
               </Pressable>
-              <Pressable disabled={bookingBusy} onPress={submitShortletBooking} style={[styles.cta, bookingBusy && styles.disabled]}><Text style={styles.ctaText}>{bookingBusy ? "Submitting..." : "Check availability & book"}</Text></Pressable>
+              <Pressable disabled={bookingBusy || profileLoading} onPress={submitShortletBooking} style={[styles.cta, (bookingBusy || profileLoading) && styles.disabled]}><Text style={styles.ctaText}>{profileLoading ? "Loading your details..." : bookingBusy ? "Submitting..." : "Check availability & book"}</Text></Pressable>
               {!!bookingMessage && <Text style={[styles.requestMessage, bookingSuccess ? styles.success : styles.error]}>{bookingMessage}</Text>}
               <Text style={styles.notice}>Your request will be linked to your customer account. Source Stays will confirm availability and the final amount. When payment is requested, return to your account to pay securely with Paystack.</Text>
             </> : <>
