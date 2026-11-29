@@ -5,11 +5,12 @@ import * as SecureStore from "expo-secure-store";
 export type ThemeMode = "system" | "light" | "dark";
 const palettes = {
   light: {
-    background: "#F2F3EC", surface: "#FFFEFA", surfaceAlt: "#E7EEE7",
-    text: "#123D2B", muted: "#617267", border: "#D8E1D8",
-    primary: "#123D2B", primaryText: "#FFFFFF", gold: "#B58A3B",
-    goldText: "#173B2B", hero: "#0C2D22", heroText: "#FFFFFF",
-    input: "#FFFEFA", success: "#19764D", shadow: "#132B20",
+    // Luxury ivory, champagne gold and deep green
+    background: "#F7F3E8", surface: "#FFFEFA", surfaceAlt: "#EFE5CB",
+    text: "#173D2D", muted: "#777267", border: "#E3D8BF",
+    primary: "#174D37", primaryText: "#FFFFFF", gold: "#B58A3B",
+    goldText: "#173D2D", hero: "#174D37", heroText: "#FFFFFF",
+    input: "#FFFEFA", success: "#28734F", shadow: "#173D2D",
   },
   dark: {
     background: "#091A14", surface: "#10271D", surfaceAlt: "#183629",
