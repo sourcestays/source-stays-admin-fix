@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { Link, Stack, useLocalSearchParams } from "expo-router";
+import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "@/src/lib/supabase";
 import { useAppTheme } from "@/src/theme/ThemeProvider";
@@ -27,6 +27,7 @@ type VillaPackage = { id: string; package_name: string; package_type: "day_getaw
 
 export default function PropertyScreen() {
   const { colors, isDark } = useAppTheme();
+  const router = useRouter();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { id } = useLocalSearchParams<{ id: string }>();
   const [item, setItem] = useState<Property | null>(null);
@@ -80,6 +81,8 @@ export default function PropertyScreen() {
   const [bookingBusy, setBookingBusy] = useState(false);
   const [bookingMessage, setBookingMessage] = useState("");
   const [bookingSuccess, setBookingSuccess] = useState(false);
+  const [bookingConfirmationVisible, setBookingConfirmationVisible] = useState(false);
+  const [bookingConfirmationRef, setBookingConfirmationRef] = useState("");
   const [profileLoading, setProfileLoading] = useState(true);
   const [inspectionName, setInspectionName] = useState("");
   const [inspectionEmail, setInspectionEmail] = useState("");
@@ -536,7 +539,9 @@ export default function PropertyScreen() {
         console.warn("Booking saved but admin notification could not be sent.", notificationError);
       }
       setBookingSuccess(true);
-      setBookingMessage("Your booking request has been received. Reference: " + bookingId + ". Source Stays will confirm availability and the final amount. Once payment is requested, you can pay securely from your customer account. No payment has been taken yet.");
+      setBookingConfirmationRef(String(bookingId));
+      setBookingMessage("");
+      setBookingConfirmationVisible(true);
     } catch (e) {
       setBookingMessage(e instanceof Error ? e.message : "Unable to submit your booking request. Please try again.");
     } finally {
@@ -761,7 +766,7 @@ export default function PropertyScreen() {
                 <Text style={styles.policyText}>I have read and agree to the Source Stays booking payment policy. Payments are non-refundable once a booking is confirmed and payment has been received.</Text>
               </Pressable>
               <Pressable disabled={bookingBusy || profileLoading} onPress={submitShortletBooking} style={[styles.cta, (bookingBusy || profileLoading) && styles.disabled]}><Text style={styles.ctaText}>{profileLoading ? "Loading your details..." : bookingBusy ? "Submitting..." : "Check availability & book"}</Text></Pressable>
-              {!!bookingMessage && <Text style={[styles.requestMessage, bookingSuccess ? styles.success : styles.error]}>{bookingMessage}</Text>}
+              {!!bookingMessage && !bookingSuccess && <Text style={[styles.requestMessage, styles.error]}>{bookingMessage}</Text>}
               <Text style={styles.notice}>Your request will be linked to your customer account. Source Stays will confirm availability and the final amount. When payment is requested, return to your account to pay securely with Paystack.</Text>
             </> : <>
               {Number(item.price) > 0 && <Text style={styles.rate}>₦{Number(item.price).toLocaleString("en-NG")} / {item.price_period || "night"}</Text>}
@@ -815,6 +820,20 @@ export default function PropertyScreen() {
             </>}
           </> : null}
       </ScrollView>
+      <Modal visible={bookingConfirmationVisible} transparent animationType="fade" onRequestClose={() => setBookingConfirmationVisible(false)}>
+        <View style={styles.confirmationBackdrop}>
+          <View style={[styles.confirmationCard, { backgroundColor: colors.surface, borderColor: colors.border }]} >
+            <View style={styles.confirmationMark}><Text style={styles.confirmationCheck}>✓</Text></View>
+            <Text style={[styles.confirmationEyebrow, { color: colors.gold }]}>SOURCE STAYS</Text>
+            <Text style={[styles.confirmationTitle, { color: colors.text }]}>Request received!</Text>
+            <Text style={[styles.confirmationDescription, { color: colors.muted }]}>Your booking request has been submitted successfully. Our team will review availability and confirm the final amount before requesting payment.</Text>
+            <View style={[styles.confirmationReference, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.confirmationReferenceLabel, { color: colors.muted }]}>BOOKING REFERENCE</Text><Text style={[styles.confirmationReferenceValue, { color: colors.text }]}>#{bookingConfirmationRef}</Text></View>
+            <Text style={[styles.confirmationNotice, { color: colors.muted }]}>No payment has been taken. If payment is requested, you can pay securely from My Stays.</Text>
+            <Pressable onPress={() => { setBookingConfirmationVisible(false); router.replace("/"); }} style={styles.confirmationPrimary}><Text style={styles.confirmationPrimaryText}>Return to homepage</Text></Pressable>
+            <Pressable onPress={() => { setBookingConfirmationVisible(false); router.replace("/explore"); }} style={[styles.confirmationSecondary, { borderColor: colors.gold }]}><Text style={[styles.confirmationSecondaryText, { color: colors.text }]}>View more listings</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -897,6 +916,21 @@ function createStyles(colors: ReturnType<typeof useAppTheme>["colors"], isDark: 
   breakdownTotalValue: { color: colors.primary, fontSize: 16, fontWeight: "900" },
   breakdownNote: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 9 },
   villaPanel: { marginTop: 8 }, secondaryCta: { borderWidth: 1, borderColor: colors.gold, padding: 15, borderRadius: 12, marginTop: 12, alignItems: "center" }, secondaryCtaText: { color: colors.text, fontWeight: "800", fontSize: 13 },
+  confirmationBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.58)", justifyContent: "center", alignItems: "center", padding: 22 },
+  confirmationCard: { width: "100%", maxWidth: 420, borderWidth: 1, borderRadius: 22, padding: 23, alignItems: "center", elevation: 12 },
+  confirmationMark: { width: 62, height: 62, borderRadius: 31, backgroundColor: colors.success, alignItems: "center", justifyContent: "center", marginBottom: 15 },
+  confirmationCheck: { color: "#FFFFFF", fontSize: 34, fontWeight: "900" },
+  confirmationEyebrow: { fontSize: 10, fontWeight: "900", letterSpacing: 2.2 },
+  confirmationTitle: { fontSize: 23, fontWeight: "900", marginTop: 7, textAlign: "center" },
+  confirmationDescription: { fontSize: 13, lineHeight: 20, textAlign: "center", marginTop: 10 },
+  confirmationReference: { width: "100%", borderRadius: 12, padding: 13, alignItems: "center", marginTop: 17 },
+  confirmationReferenceLabel: { fontSize: 9, fontWeight: "900", letterSpacing: 1.3 },
+  confirmationReferenceValue: { fontSize: 21, fontWeight: "900", marginTop: 4 },
+  confirmationNotice: { fontSize: 11, lineHeight: 17, textAlign: "center", marginTop: 12, marginBottom: 17 },
+  confirmationPrimary: { width: "100%", minHeight: 49, borderRadius: 12, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  confirmationPrimaryText: { color: colors.primaryText, fontSize: 13, fontWeight: "900" },
+  confirmationSecondary: { width: "100%", minHeight: 48, borderWidth: 1, borderRadius: 12, alignItems: "center", justifyContent: "center", marginTop: 10 },
+  confirmationSecondaryText: { fontSize: 13, fontWeight: "800" },
   disabled: { opacity: 0.6 }, requestMessage: { fontSize: 12, lineHeight: 19, marginTop: 12 }, success: { color: colors.success },
   notice: { fontSize: 11, color: colors.muted, lineHeight: 17, marginTop: 18 }, error: { color: isDark ? "#F2A198" : "#9B3025", textAlign: "center", marginTop: 40 },
   });
