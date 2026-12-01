@@ -77,7 +77,7 @@ const secureStorage = {
 };
 
 // The mobile app must use the MAIN WEBSITE production Supabase project only.
-const MAIN_WEBSITE_PROJECT_REF = "mrvckkzwhuoylxycaim";
+const MAIN_WEBSITE_PROJECT_REF = "mrvckkzwhuoylxlycaim";
 const MAIN_WEBSITE_SUPABASE_URL = `https://${MAIN_WEBSITE_PROJECT_REF}.supabase.co`;
 
 const configuredUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, "");
