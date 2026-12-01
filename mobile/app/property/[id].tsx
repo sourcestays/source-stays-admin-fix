@@ -83,6 +83,16 @@ export default function PropertyScreen() {
   const [bookingSuccess, setBookingSuccess] = useState(false);
   const [bookingConfirmationVisible, setBookingConfirmationVisible] = useState(false);
   const [bookingConfirmationRef, setBookingConfirmationRef] = useState("");
+  const [confirmationTitle, setConfirmationTitle] = useState("Request received!");
+  const [confirmationDescription, setConfirmationDescription] = useState("");
+  const [confirmationReferenceLabel, setConfirmationReferenceLabel] = useState("REQUEST REFERENCE");
+  const showRequestConfirmation = (title: string, description: string, reference = "", referenceLabel = "REQUEST REFERENCE") => {
+    setConfirmationTitle(title);
+    setConfirmationDescription(description);
+    setBookingConfirmationRef(reference);
+    setConfirmationReferenceLabel(referenceLabel);
+    setBookingConfirmationVisible(true);
+  };
   const [profileLoading, setProfileLoading] = useState(true);
   const [inspectionName, setInspectionName] = useState("");
   const [inspectionEmail, setInspectionEmail] = useState("");
@@ -324,7 +334,8 @@ export default function PropertyScreen() {
       });
       if (error) throw error;
       setVillaSuccess(true);
-      setVillaMessage("Your getaway request has been received. Source Stays will check availability with the partner and contact you. This is not yet a confirmed booking and no payment has been taken.");
+      showRequestConfirmation("Getaway request received!", "Your getaway request has been submitted. Source Stays will check availability with the partner and contact you. This is not yet a confirmed booking and no payment has been taken.");
+      setVillaMessage("");
       setVillaNote("");
     } catch (e) {
       setVillaMessage(e instanceof Error ? e.message : "We could not submit your request. Please try again.");
@@ -353,7 +364,8 @@ export default function PropertyScreen() {
         status: "new"
       });
       if (error) throw error;
-      setEventMessage("Thank you. Your special-event enquiry has been received. Source Stays will contact you to discuss your requirements and quotation.");
+      showRequestConfirmation("Enquiry received!", "Thank you. Your special-event enquiry has been received. Source Stays will contact you to discuss your requirements and quotation.");
+      setEventMessage("");
       setEventDetails("");
     } catch (e) {
       setEventMessage(e instanceof Error ? e.message : "We could not submit your enquiry. Please try again.");
@@ -460,7 +472,8 @@ export default function PropertyScreen() {
         notificationWarning = " Your request is saved, but our email alert could not be sent. Our team can still review it in the admin dashboard.";
       }
       setRequestSuccess(true);
-      setRequestMessage("Availability request submitted. Your reference is " + data.request_ref + ". Source Stays will confirm with the hotel before any payment is requested." + notificationWarning);
+      showRequestConfirmation("Hotel request received!", "Your availability request has been submitted. Source Stays will confirm with the hotel before any payment is requested." + notificationWarning, String(data.request_ref), "HOTEL REQUEST REFERENCE");
+      setRequestMessage("");
     } catch (e) {
       setRequestMessage(e instanceof Error ? e.message : "Unable to submit your request. Please try again.");
     } finally {
@@ -539,9 +552,8 @@ export default function PropertyScreen() {
         console.warn("Booking saved but admin notification could not be sent.", notificationError);
       }
       setBookingSuccess(true);
-      setBookingConfirmationRef(String(bookingId));
+      showRequestConfirmation("Booking request received!", "Your booking request has been submitted successfully. Our team will review availability and confirm the final amount before requesting payment. No payment has been taken yet.", String(bookingId), "BOOKING REFERENCE");
       setBookingMessage("");
-      setBookingConfirmationVisible(true);
     } catch (e) {
       setBookingMessage(e instanceof Error ? e.message : "Unable to submit your booking request. Please try again.");
     } finally {
@@ -572,7 +584,8 @@ export default function PropertyScreen() {
       if (error) throw error;
       if (!data?.success) throw new Error(data?.error || "Could not submit your inspection request.");
       setInspectionSuccess(true);
-      setInspectionMessage("Your inspection request has been submitted. Our team will contact you to confirm the preferred date and time.");
+      showRequestConfirmation("Inspection request received!", "Your inspection request has been submitted. Our team will contact you to confirm the preferred date and time.");
+      setInspectionMessage("");
       setInspectionNote("");
     } catch (e) {
       setInspectionMessage(e instanceof Error ? e.message : "Unable to submit your inspection request. Please try again.");
@@ -625,7 +638,7 @@ export default function PropertyScreen() {
               <Pressable disabled={requestBusy} onPress={submitHotelAvailability} style={[styles.cta, requestBusy && styles.disabled]}>
                 <Text style={styles.ctaText}>{requestBusy ? "Submitting..." : "Request hotel availability"}</Text>
               </Pressable>
-              {!!requestMessage && <Text style={[styles.requestMessage, requestSuccess ? styles.success : styles.error]}>{requestMessage}</Text>}
+              {!!requestMessage && !requestSuccess && <Text style={[styles.requestMessage, styles.error]}>{requestMessage}</Text>}
               {!!hotelRequestRef && <View style={[styles.requestCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                 <Text style={styles.requestCardTitle}>Your hotel request</Text>
                 <Text style={styles.requestCardRef}>Reference: {hotelRequestRef}</Text>
@@ -678,7 +691,7 @@ export default function PropertyScreen() {
                   <Text style={styles.label}>Additional message (optional)</Text>
                   <TextInput value={villaNote} onChangeText={setVillaNote} placeholder="Tell us about any special requirements" style={[styles.input, styles.noteInput]} multiline maxLength={1000} />
                   <Pressable disabled={villaBusy} onPress={submitVillaRequest} style={[styles.cta, villaBusy && styles.disabled]}><Text style={styles.ctaText}>{villaBusy ? "Submitting..." : "Submit getaway availability request"}</Text></Pressable>
-                  {!!villaMessage && <Text style={[styles.requestMessage, villaSuccess ? styles.success : styles.error]}>{villaMessage}</Text>}
+                  {!!villaMessage && !villaSuccess && <Text style={[styles.requestMessage, styles.error]}>{villaMessage}</Text>}
                 </>}
                 <Text style={styles.section}>Special event enquiry</Text>
                 <Text style={styles.formHint}>For parties or other special events, send a separate quotation enquiry. This does not create a getaway booking.</Text>
@@ -787,7 +800,7 @@ export default function PropertyScreen() {
                 <Text style={styles.label}>Additional message (optional)</Text>
                 <TextInput value={inspectionNote} onChangeText={setInspectionNote} placeholder="Any additional information?" style={[styles.input, styles.noteInput]} multiline maxLength={1000} />
                 <Pressable disabled={inspectionBusy} onPress={submitInspectionRequest} style={[styles.cta, inspectionBusy && styles.disabled]}><Text style={styles.ctaText}>{inspectionBusy ? "Submitting..." : "Submit inspection request"}</Text></Pressable>
-                {!!inspectionMessage && <Text style={[styles.requestMessage, inspectionSuccess ? styles.success : styles.error]}>{inspectionMessage}</Text>}
+                {!!inspectionMessage && !inspectionSuccess && <Text style={[styles.requestMessage, styles.error]}>{inspectionMessage}</Text>}
               </> : <>
                 <Text style={styles.notice}>Contact our team to confirm details, availability and next steps.</Text>
                 <Pressable onPress={whatsapp} style={styles.cta}><Text style={styles.ctaText}>Enquire with Source Stays  →</Text></Pressable>
@@ -825,10 +838,10 @@ export default function PropertyScreen() {
           <View style={[styles.confirmationCard, { backgroundColor: colors.surface, borderColor: colors.border }]} >
             <View style={styles.confirmationMark}><Text style={styles.confirmationCheck}>✓</Text></View>
             <Text style={[styles.confirmationEyebrow, { color: colors.gold }]}>SOURCE STAYS</Text>
-            <Text style={[styles.confirmationTitle, { color: colors.text }]}>Request received!</Text>
-            <Text style={[styles.confirmationDescription, { color: colors.muted }]}>Your booking request has been submitted successfully. Our team will review availability and confirm the final amount before requesting payment.</Text>
-            <View style={[styles.confirmationReference, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.confirmationReferenceLabel, { color: colors.muted }]}>BOOKING REFERENCE</Text><Text style={[styles.confirmationReferenceValue, { color: colors.text }]}>#{bookingConfirmationRef}</Text></View>
-            <Text style={[styles.confirmationNotice, { color: colors.muted }]}>No payment has been taken. If payment is requested, you can pay securely from My Stays.</Text>
+            <Text style={[styles.confirmationTitle, { color: colors.text }]}>{confirmationTitle}</Text>
+            <Text style={[styles.confirmationDescription, { color: colors.muted }]}>{confirmationDescription}</Text>
+            {!!bookingConfirmationRef && <View style={[styles.confirmationReference, { backgroundColor: colors.surfaceAlt }]}><Text style={[styles.confirmationReferenceLabel, { color: colors.muted }]}>{confirmationReferenceLabel}</Text><Text style={[styles.confirmationReferenceValue, { color: colors.text }]}>{bookingConfirmationRef}</Text></View>}
+            <Text style={[styles.confirmationNotice, { color: colors.muted }]}>You can return to the homepage or continue exploring Source Stays listings.</Text>
             <Pressable onPress={() => { setBookingConfirmationVisible(false); router.replace("/"); }} style={styles.confirmationPrimary}><Text style={styles.confirmationPrimaryText}>Return to homepage</Text></Pressable>
             <Pressable onPress={() => { setBookingConfirmationVisible(false); router.replace("/explore"); }} style={[styles.confirmationSecondary, { borderColor: colors.gold }]}><Text style={[styles.confirmationSecondaryText, { color: colors.text }]}>View more listings</Text></Pressable>
           </View>
