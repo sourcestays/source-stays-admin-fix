@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Link, router, Stack } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { User } from "@supabase/supabase-js";
@@ -112,6 +112,8 @@ export default function AccountScreen() {
   const [hotelDetails, setHotelDetails] = useState<Record<string, HotelDetails>>({});
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
+  const [shortletPaymentBusyId, setShortletPaymentBusyId] = useState<string | null>(null);
+  const [shortletPaymentMessage, setShortletPaymentMessage] = useState("");
   const [eligibleRedemptions, setEligibleRedemptions] = useState<EligibleRedemption[]>([]);
   const [redemptionRequests, setRedemptionRequests] = useState<RedemptionRequest[]>([]);
   const [selectedRedemption, setSelectedRedemption] = useState("");
@@ -188,6 +190,37 @@ export default function AccountScreen() {
     }
   }, []);
 
+  async function startShortletPayment(bookingId: number | string) {
+    if (!supabase || !user) return;
+    setShortletPaymentMessage("");
+    setShortletPaymentBusyId(String(bookingId));
+    try {
+      const { data, error } = await supabase.functions.invoke("initialize-shortlet-payment", {
+        body: { booking_id: Number(bookingId), callback_url: "https://sourcestays.com.ng/confirmation.html" }
+      });
+      if (error) throw error;
+      if (!data?.success || !data?.authorization_url) throw new Error(data?.error || "A secure payment link could not be created.");
+      await Linking.openURL(data.authorization_url);
+    } catch (error) {
+      setShortletPaymentMessage(error instanceof Error ? error.message : "Unable to start payment. Please try again.");
+    } finally { setShortletPaymentBusyId(null); }
+  }
+
+  async function verifyShortletPayment(bookingId: number | string) {
+    if (!supabase || !user) return;
+    setShortletPaymentMessage("");
+    setShortletPaymentBusyId(String(bookingId));
+    try {
+      const { data, error } = await supabase.functions.invoke("verify-shortlet-payment", { body: { booking_id: Number(bookingId) } });
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || "Payment status could not be verified yet.");
+      setShortletPaymentMessage(data.paid === true ? "Payment confirmed successfully. Your booking payment status has been updated." : "Paystack has not confirmed a successful payment yet. If you just paid, wait a moment and verify again.");
+      await loadDashboard(user.id);
+      await loadRedemptionData(user.id);
+    } catch (error) {
+      setShortletPaymentMessage(error instanceof Error ? error.message : "Unable to verify payment. Please try again.");
+    } finally { setShortletPaymentBusyId(null); }
+  }
   const loadRedemptionData = useCallback(async (userId: string) => {
     if (!supabase) return;
     const [bookingResult, redemptionResult, hotelResult, hotelRedemptionResult] = await Promise.all([
@@ -384,13 +417,16 @@ export default function AccountScreen() {
             <Text style={s.meta}>Guests: {booking.guests ?? "—"}</Text>
             <View style={s.statusRow}><Text style={s.meta}>Booking: {pretty(booking.status)}</Text><Text style={s.meta}>Payment: {pretty(booking.payment_status)}</Text></View>
             <Text style={s.amount}>{money(booking.amount_due, booking.currency)}</Text>
-            {booking.payment_status !== "paid" && booking.payment_request_status === "requested"
-              ? <Text style={s.meta}>Source Stays has requested payment. Please use the secure Paystack link sent to your registered email. If you cannot find it, contact our team for assistance.</Text>
-              : booking.payment_status !== "paid"
-                ? <Text style={s.meta}>Payment will be available after Source Stays confirms availability, approves guest verification and requests payment.</Text>
-                : null}
+            {booking.payment_status !== "paid" && booking.payment_request_status === "requested" ? <>
+              <Text style={s.meta}>Source Stays has confirmed the booking amount and requested payment. You can pay securely through Paystack below.</Text>
+              <Pressable disabled={shortletPaymentBusyId === String(booking.id)} onPress={() => startShortletPayment(booking.id)} style={[s.button, { marginTop: 8, opacity: shortletPaymentBusyId === String(booking.id) ? 0.65 : 1 }]}>{shortletPaymentBusyId === String(booking.id) ? <ActivityIndicator color={colors.primaryText} /> : <Text style={s.buttonText}>Pay now with Paystack</Text>}</Pressable>
+              <Pressable disabled={shortletPaymentBusyId === String(booking.id)} onPress={() => verifyShortletPayment(booking.id)} style={s.verifyPayButton}><Text style={s.verifyPayText}>I have paid · Verify payment</Text></Pressable>
+            </> : booking.payment_status !== "paid"
+              ? <Text style={s.meta}>Payment will be available after Source Stays confirms availability, approves guest verification and requests payment.</Text>
+              : <Text style={s.confirm}>Payment received</Text>}
           </View>) : <Text style={[s.empty, { color: colors.muted, backgroundColor: colors.surfaceAlt }]}>No shortlet bookings are linked to your account yet.</Text>}
 
+          {!!shortletPaymentMessage && <Text style={s.message}>{shortletPaymentMessage}</Text>}
           <Text style={[s.subhead, { marginTop: 22 }]}>Hotel reservations</Text>
           {hotels.length ? hotels.map((request) => {
             const confirmed = request.payment_status === "paid" && !!request.hotel_reservation_confirmed_at && !!request.hotel_identity_released_at;
