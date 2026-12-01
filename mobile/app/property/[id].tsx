@@ -69,6 +69,8 @@ export default function PropertyScreen() {
   const [hotelPaymentBusy, setHotelPaymentBusy] = useState(false);
   const [bookingCheckIn, setBookingCheckIn] = useState("");
   const [bookingCheckOut, setBookingCheckOut] = useState("");
+  const [calendarTarget, setCalendarTarget] = useState<"checkin" | "checkout" | null>(null);
+  const [calendarMonth, setCalendarMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0,0,0,0); return d; });
   const [bookingGuests, setBookingGuests] = useState("1");
   const [bookingOption, setBookingOption] = useState<"accommodation" | "event">("accommodation");
   const [bookingName, setBookingName] = useState("");
@@ -198,6 +200,42 @@ export default function PropertyScreen() {
     return Number.isFinite(count) && count > 0 ? count : 0;
   })();
   const bookingGuestNumber = Number(bookingGuests);
+  const dateToIso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const isoToLocalDate = (value: string) => {
+    const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+    if (!match) return null;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return date.getFullYear() === Number(match[1]) && date.getMonth() === Number(match[2]) - 1 && date.getDate() === Number(match[3]) ? date : null;
+  };
+  const todayDate = new Date(); todayDate.setHours(0, 0, 0, 0);
+  const todayIso = dateToIso(todayDate);
+  const selectedCheckInDate = isoToLocalDate(bookingCheckIn);
+  const selectedCheckOutDate = isoToLocalDate(bookingCheckOut);
+  const calendarFirstDay = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1).getDay();
+  const calendarDays = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate();
+  const calendarMinDate = calendarTarget === "checkout" && selectedCheckInDate
+    ? dateToIso(new Date(selectedCheckInDate.getFullYear(), selectedCheckInDate.getMonth(), selectedCheckInDate.getDate() + 1))
+    : todayIso;
+  const monthTitle = calendarMonth.toLocaleDateString("en-NG", { month: "long", year: "numeric" });
+  const changeCalendarMonth = (offset: number) => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + offset, 1));
+  const openBookingCalendar = (target: "checkin" | "checkout") => {
+    setCalendarTarget(target);
+    const current = isoToLocalDate(target === "checkin" ? bookingCheckIn : bookingCheckOut) || selectedCheckInDate || todayDate;
+    setCalendarMonth(new Date(current.getFullYear(), current.getMonth(), 1));
+  };
+  const chooseBookingDate = (value: string) => {
+    if (calendarTarget === "checkin") {
+      setBookingCheckIn(value);
+      if (bookingCheckOut && bookingCheckOut <= value) setBookingCheckOut("");
+      setCalendarTarget("checkout");
+      const chosen = isoToLocalDate(value)!;
+      setCalendarMonth(new Date(chosen.getFullYear(), chosen.getMonth(), 1));
+    } else if (calendarTarget === "checkout") {
+      setBookingCheckOut(value);
+      setCalendarTarget(null);
+    }
+    setBookingMessage("");
+  };
   const bookingPrice = Number(item?.price || 0);
   const isEventBooking = Boolean(item?.event_enabled) && bookingOption === "event";
   const bookingBaseRate = isEventBooking ? Number(item?.event_price || 0) : bookingPrice;
@@ -656,12 +694,49 @@ export default function PropertyScreen() {
               <Text style={styles.section}>Book this shortlet</Text>
               <Text style={styles.formHint}>Choose your dates and guest count. We will check availability before saving your booking request. Payment is not taken at this stage.</Text>
               {profileLoading ? <Text style={styles.notice}>Retrieving your saved Source Stays profile…</Text> : <Text style={styles.notice}>{bookingName && bookingPhone ? "Your account details have been filled in. You can edit them if needed." : "Some account details are missing. Please complete your name and phone number before continuing."}</Text>}
-              <Text style={styles.label}>Check-in date (YYYY-MM-DD)</Text>
-              <TextInput value={bookingCheckIn} onChangeText={setBookingCheckIn} placeholder="2026-12-20" style={styles.input} autoCapitalize="none" />
-              <Text style={styles.label}>Check-out date (YYYY-MM-DD)</Text>
-              <TextInput value={bookingCheckOut} onChangeText={setBookingCheckOut} placeholder="2026-12-22" style={styles.input} autoCapitalize="none" />
+              <Text style={styles.label}>Your stay dates</Text>
+              <View style={styles.datePickersRow}>
+                <Pressable onPress={() => openBookingCalendar("checkin")} style={[styles.datePickerButton, calendarTarget === "checkin" && styles.datePickerButtonActive]}>
+                  <Text style={styles.datePickerCaption}>CHECK-IN</Text>
+                  <Text style={styles.datePickerValue}>{selectedCheckInDate ? selectedCheckInDate.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" }) : "Choose date"}</Text>
+                </Pressable>
+                <Pressable onPress={() => openBookingCalendar("checkout")} style={[styles.datePickerButton, calendarTarget === "checkout" && styles.datePickerButtonActive]}>
+                  <Text style={styles.datePickerCaption}>CHECK-OUT</Text>
+                  <Text style={styles.datePickerValue}>{selectedCheckOutDate ? selectedCheckOutDate.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" }) : "Choose date"}</Text>
+                </Pressable>
+              </View>
+              {!!calendarTarget && <View style={styles.calendarCard}>
+                <View style={styles.calendarHeader}>
+                  <Pressable onPress={() => changeCalendarMonth(-1)} disabled={calendarMonth.getFullYear() === todayDate.getFullYear() && calendarMonth.getMonth() <= todayDate.getMonth()} style={styles.calendarArrow}><Text style={styles.calendarArrowText}>‹</Text></Pressable>
+                  <Text style={styles.calendarMonth}>{monthTitle}</Text>
+                  <Pressable onPress={() => changeCalendarMonth(1)} style={styles.calendarArrow}><Text style={styles.calendarArrowText}>›</Text></Pressable>
+                </View>
+                <Text style={styles.calendarPrompt}>{calendarTarget === "checkin" ? "Select your check-in date" : "Select a check-out date after check-in"}</Text>
+                <View style={styles.calendarGrid}>
+                  {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(day => <View key={day} style={styles.calendarWeekday}><Text style={styles.calendarWeekdayText}>{day}</Text></View>)}
+                  {Array.from({ length: calendarFirstDay }, (_, index) => <View key={"blank-" + index} style={styles.calendarDayEmpty} />)}
+                  {Array.from({ length: calendarDays }, (_, index) => {
+                    const date = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), index + 1);
+                    const value = dateToIso(date);
+                    const disabledDate = value < calendarMinDate;
+                    const selected = value === bookingCheckIn || value === bookingCheckOut;
+                    return <Pressable key={value} disabled={disabledDate} onPress={() => chooseBookingDate(value)} style={[styles.calendarDay, selected && styles.calendarDaySelected, disabledDate && styles.calendarDayDisabled]}>
+                      <Text style={[styles.calendarDayText, selected && styles.calendarDayTextSelected, disabledDate && styles.calendarDayTextDisabled]}>{index + 1}</Text>
+                    </Pressable>;
+                  })}
+                </View>
+                <Pressable onPress={() => setCalendarTarget(null)} style={styles.calendarClose}><Text style={styles.calendarCloseText}>Close calendar</Text></Pressable>
+              </View>}
+              {bookingNights > 0 && <Text style={styles.stayDuration}>{bookingNights} night{bookingNights === 1 ? "" : "s"} selected</Text>}
               <Text style={styles.label}>Number of guests</Text>
-              <TextInput value={bookingGuests} onChangeText={setBookingGuests} keyboardType="number-pad" style={styles.input} />
+              <View style={styles.guestStepper}>
+                <View><Text style={styles.guestStepperTitle}>Guests</Text><Text style={styles.guestStepperHint}>{item.guests ? `Maximum ${item.guests} guests` : "Select your group size"}</Text></View>
+                <View style={styles.guestStepperControls}>
+                  <Pressable accessibilityLabel="Decrease guests" disabled={bookingGuestNumber <= 1} onPress={() => setBookingGuests(String(Math.max(1, bookingGuestNumber - 1)))} style={[styles.guestStepButton, bookingGuestNumber <= 1 && styles.guestStepDisabled]}><Text style={styles.guestStepText}>−</Text></Pressable>
+                  <Text style={styles.guestCountText}>{bookingGuests}</Text>
+                  <Pressable accessibilityLabel="Increase guests" disabled={bookingGuestNumber >= (Number(item.guests) > 0 ? Number(item.guests) : 50)} onPress={() => setBookingGuests(String(Math.min(Number(item.guests) > 0 ? Number(item.guests) : 50, bookingGuestNumber + 1)))} style={[styles.guestStepButton, bookingGuestNumber >= (Number(item.guests) > 0 ? Number(item.guests) : 50) && styles.guestStepDisabled]}><Text style={styles.guestStepText}>+</Text></Pressable>
+                </View>
+              </View>
               <Text style={styles.label}>Your full name</Text>
               <TextInput value={bookingName} onChangeText={setBookingName} placeholder="Full name" style={styles.input} />
               <Text style={styles.label}>Phone number</Text>
@@ -763,6 +838,38 @@ function createStyles(colors: ReturnType<typeof useAppTheme>["colors"], isDark: 
   formHint: { fontSize: 12, color: colors.muted, lineHeight: 19, marginBottom: 12 }, label: { color: colors.text, fontSize: 12, fontWeight: "700", marginTop: 12, marginBottom: 6 },
   input: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 11, padding: 13, color: colors.text, fontSize: 14 },
   twoFields: { flexDirection: "row", gap: 12 }, half: { flex: 1 },
+  datePickersRow: { flexDirection: "row", gap: 10 },
+  datePickerButton: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 13 },
+  datePickerButtonActive: { borderColor: colors.gold, borderWidth: 2 },
+  datePickerCaption: { color: colors.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  datePickerValue: { color: colors.text, fontSize: 14, fontWeight: "800", marginTop: 7 },
+  calendarCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, marginTop: 12 },
+  calendarHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  calendarArrow: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceAlt },
+  calendarArrowText: { color: colors.text, fontSize: 24, lineHeight: 27, fontWeight: "700" },
+  calendarMonth: { color: colors.text, fontSize: 15, fontWeight: "900" },
+  calendarPrompt: { color: colors.muted, fontSize: 11, textAlign: "center", marginVertical: 10 },
+  calendarGrid: { flexDirection: "row", flexWrap: "wrap" },
+  calendarWeekday: { width: "14.2857%", alignItems: "center", paddingVertical: 8 },
+  calendarWeekdayText: { color: colors.muted, fontSize: 10, fontWeight: "800" },
+  calendarDay: { width: "14.2857%", aspectRatio: 1, alignItems: "center", justifyContent: "center", borderRadius: 22 },
+  calendarDayEmpty: { width: "14.2857%", aspectRatio: 1 },
+  calendarDaySelected: { backgroundColor: colors.primary },
+  calendarDayDisabled: { opacity: 0.35 },
+  calendarDayText: { color: colors.text, fontSize: 12, fontWeight: "600" },
+  calendarDayTextSelected: { color: colors.primaryText, fontWeight: "900" },
+  calendarDayTextDisabled: { color: colors.muted },
+  calendarClose: { alignSelf: "center", paddingVertical: 9, paddingHorizontal: 14 },
+  calendarCloseText: { color: colors.gold, fontSize: 11, fontWeight: "800" },
+  stayDuration: { color: colors.success, fontSize: 12, fontWeight: "800", marginTop: 9 },
+  guestStepper: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 13 },
+  guestStepperTitle: { color: colors.text, fontSize: 13, fontWeight: "800" },
+  guestStepperHint: { color: colors.muted, fontSize: 10, marginTop: 3 },
+  guestStepperControls: { flexDirection: "row", alignItems: "center", gap: 14 },
+  guestStepButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surfaceAlt, alignItems: "center", justifyContent: "center" },
+  guestStepDisabled: { opacity: 0.35 },
+  guestStepText: { color: colors.text, fontSize: 20, fontWeight: "800" },
+  guestCountText: { color: colors.text, fontSize: 16, fontWeight: "900", minWidth: 18, textAlign: "center" },
   timeOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 5 },
   timeOption: { borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.surface },
   timeOptionActive: { backgroundColor: colors.primary, borderColor: colors.primary },
